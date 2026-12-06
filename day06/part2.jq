@@ -57,9 +57,6 @@ def select_indices(f; in): foreach in as $item (0; . += 1; if $item | f then . -
 # return a stream of indices at which `f` is true in the input array
 def select_indices(f): select_indices(f; .[]);
 
-# the taxicab distance
-def distance($a; $b): ($a.x - $b.x | abs) + ($a.y - $b.y | abs);
-
 # a stream of point offsets for a circle of a given radius
 def circle_offsets($d):
   . | range(0; $d + 1)
@@ -67,9 +64,43 @@ def circle_offsets($d):
     | {x: .[0], y: .[1]}
     ;
 
-# TODO: implement a function to find distance fields
+# converts an adjacency list into a distance field for the given origin
+def distance_field($origin):
+  . | . as $adj
+    | {field: ([] | .[$origin] = 0), frontier: .[$origin], seen: [$origin], d: 0}
+    | until(
+        .frontier == [];
+        . as $dot
+          | $dot
+          | .d += 1
+          | .field = reduce $dot.frontier.[] as $i ($dot.field; .[$i] = $dot.d + 1)
+          | .seen = ($dot.seen + $dot.frontier | unique)
+          | .frontier |= (map($adj.[.]) | flatten | unique - $dot.seen)
+      )
+    | .field
+    ;
+
+def intersect($A; $B):
+  [$A.[] | select(. as $dot | $B | index($dot) != null)]
+    ;
+
+# it is at this point in the process that i have discovered we have 19
+# intersections instead of 1. what's interesting is that these points
+# are all collinear, starting from (29, 38) and lying on y = x + 9, and
+# uniformly separated by a taxicab distance of 2, i.e. (29, 38), (30, 39),
+# (31, 40), ..., (46, 55), (47, 46).
+#
+#
 
 . | parse
   | map(pairs)
   | build_adjacency_list(.[]) as $adj
   | $adj
+  | {d1: distance_field(0), d2: distance_field(1), d3: distance_field(2))}
+  | map_values(.[2025])
+  | {
+      b1: [circle_offsets(.d1) | {x: 47 + .x, y: 30 + .y}] | unique,
+      b2: [circle_offsets(.d2) | {x: 29 + .x, y: 59 + .y}] | unique,
+      b3: [circle_offsets(.d3) | {x: 56 + .x, y: 35 + .y}] | unique,
+    }
+  | intersect(.b1; intersect(.b2; .b3))
